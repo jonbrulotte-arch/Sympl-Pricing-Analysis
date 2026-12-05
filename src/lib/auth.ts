@@ -24,8 +24,29 @@ declare module "@auth/core/jwt" {
   }
 }
 
+/**
+ * Browser cookies are shared by every port on the same host, and every Auth.js app uses the same
+ * default cookie names ("authjs.session-token", ...). So signing in to another platform on this
+ * server (a different port) would overwrite this one's session and log you out. Giving this app
+ * its own cookie names keeps the sessions apart. Only the names change: secure/httpOnly/sameSite
+ * options keep the Auth.js defaults (they're merged in).
+ * Set AUTH_COOKIE_PREFIX to give another deployment of this app on the same host its own sessions.
+ * Changing the prefix signs everyone out once.
+ */
+const COOKIE_PREFIX = (process.env.AUTH_COOKIE_PREFIX || "sympl-pa").replace(/[^A-Za-z0-9_-]/g, "");
+const cookieName = (name: string) => ({ name: `${COOKIE_PREFIX}.${name}` });
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
+  cookies: {
+    sessionToken: cookieName("session-token"),
+    callbackUrl: cookieName("callback-url"),
+    csrfToken: cookieName("csrf-token"),
+    pkceCodeVerifier: cookieName("pkce.code_verifier"),
+    state: cookieName("state"),
+    nonce: cookieName("nonce"),
+    webauthnChallenge: cookieName("challenge"),
+  },
   providers: [
     Credentials({
       name: "credentials",
