@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
 import { triggerChannelExport, pollExportStatus, downloadExportFile } from "@/lib/salsify/client";
-import { parseWorkbook } from "@/lib/import/parse";
+import { readExportSheet } from "@/lib/import/stream-parse";
 import { autoMapColumns } from "@/lib/import/auto-map";
 import { buildRows } from "@/lib/import/build-rows";
 import { applyShippingWeightRule, getUpsWeightBreakpoint, weightRuleNote, weightRuleSummary } from "@/lib/import/shipping-weight";
@@ -86,21 +86,22 @@ async function runSalsifySync(
     }
 
     const fileBuffer = await downloadExportFile(downloadUrl);
-    const sheets = parseWorkbook(fileBuffer);
-    if (sheets.length === 0) throw new Error("Export file contains no data");
+    // Streamed row by row, keeping only the mapped columns: large exports exceed Node's string limit
+    // when the whole sheet is parsed at once.
+    const sheet = await readExportSheet(fileBuffer, autoMapColumns);
+    if (!sheet || sheet.headers.length === 0) throw new Error("Export file contains no data");
 
-    const sheet = sheets[0];
-    const columnMap = autoMapColumns(sheet.headers);
+    const columnMap = sheet.columnMap;
     if (columnMap.sku === undefined) {
       const headers = sheet.headers.filter(Boolean).slice(0, 30).join(", ");
       throw new Error(`Export file has no recognizable SKU column. Headers found: ${headers}`);
     }
 
-    const rows = buildRows(sheet.data, columnMap);
+    const rows = buildRows(sheet.data, sheet.compactMap);
     if (rows.length === 0) throw new Error("No valid product rows found in export");
     const weightRule = applyShippingWeightRule(rows, await getUpsWeightBreakpoint());
 
-    const totalRows = sheet.data.length;
+    const totalRows = sheet.totalRows;
     const skipped = totalRows - rows.length;
 
     const { created, updated, unchanged, duplicates, createdProducts } = await upsertGlobalProducts(importId, rows, (processed) =>
