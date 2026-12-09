@@ -34,6 +34,12 @@ npx prisma generate
 npx prisma db push
 echo "  Database synced."
 
+# 4b. Build the app. Without this, `next start` keeps serving the previous build and code
+# changes don't take effect.
+echo "[4b/5] Building..."
+npm run build
+echo "  Built $(git log --oneline -1)."
+
 # 5. Restart the service
 echo "[5/5] Starting $APP_NAME..."
 sudo systemctl daemon-reload

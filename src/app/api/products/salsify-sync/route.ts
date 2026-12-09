@@ -85,10 +85,12 @@ async function runSalsifySync(
       throw new Error("Salsify export timed out waiting for completion");
     }
 
-    const fileBuffer = await downloadExportFile(downloadUrl);
+    const fileBuffer = await stage("Couldn't download the Salsify export", () => downloadExportFile(downloadUrl!));
+    const fileInfo = describeExportFile(fileBuffer);
+    console.log(`[salsify-sync] import ${importId}: downloaded ${fileInfo}`);
     // Streamed row by row, keeping only the mapped columns: large exports exceed Node's string limit
     // when the whole sheet is parsed at once.
-    const sheet = await readExportSheet(fileBuffer, autoMapColumns);
+    const sheet = await stage(`Couldn't read the export file (${fileInfo})`, () => readExportSheet(fileBuffer, autoMapColumns));
     if (!sheet || sheet.headers.length === 0) throw new Error("Export file contains no data");
 
     const columnMap = sheet.columnMap;
@@ -104,8 +106,10 @@ async function runSalsifySync(
     const totalRows = sheet.totalRows;
     const skipped = totalRows - rows.length;
 
-    const { created, updated, unchanged, duplicates, createdProducts } = await upsertGlobalProducts(importId, rows, (processed) =>
-      prisma.import.update({ where: { id: importId }, data: { rowCount: processed } }).then(() => {}),
+    const { created, updated, unchanged, duplicates, createdProducts } = await stage(`Couldn't save the ${rows.length} products`, () =>
+      upsertGlobalProducts(importId, rows, (processed) =>
+        prisma.import.update({ where: { id: importId }, data: { rowCount: processed } }).then(() => {}),
+      ),
     );
     const productCount = created + updated + unchanged;
 
@@ -128,7 +132,7 @@ async function runSalsifySync(
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`[salsify-sync] import ${importId} failed:`, message);
+    console.error(`[salsify-sync] import ${importId} failed:`, err);
     await prisma.import.update({
       where: { id: importId },
       data: {
@@ -144,4 +148,20 @@ async function runSalsifySync(
       detail: { importId, error: message },
     });
   }
+}
+
+/** Runs one step of the sync, prefixing any error with what was being done, so failures say where they happened. */
+async function stage<T>(what: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`${what}: ${message}`, { cause: err });
+  }
+}
+
+function describeExportFile(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  const kind = bytes[0] === 0x50 && bytes[1] === 0x4b ? "xlsx/zip" : bytes[0] === 0x7b || bytes[0] === 0x5b ? "JSON" : "CSV/text";
+  return `${kind}, ${(buf.byteLength / 1e6).toFixed(1)} MB`;
 }
