@@ -20,19 +20,30 @@ export function autoMapColumns(headers: string[]): Record<string, number> {
     }
   }
 
-  // Substring fallback for unmatched fields
-  for (const field of IMPORT_FIELDS) {
-    if (map[field.key] !== undefined) continue;
+  // Substring fallback for unmatched fields. The most specific match wins (the longest matching
+  // candidate), whatever the field order: "Standard Shipping Cost" contains both "cost" (unit cost)
+  // and "shippingcost" (shipping), and must map to shipping.
+  const pairs: { key: string; col: number; score: number; order: number }[] = [];
+  IMPORT_FIELDS.forEach((field, order) => {
+    if (map[field.key] !== undefined) return;
     for (let i = 0; i < normHeaders.length; i++) {
-      if (used.has(i)) continue;
+      if (used.has(i) || !normHeaders[i]) continue;
       // An FOB cost column is only ever the FOB unit cost, never the regular cost (or anything else).
       if (field.key !== "fobCost" && /fob|fca/.test(normHeaders[i])) continue;
-      if (field.cand.some((c) => normHeaders[i].includes(c) || c.includes(normHeaders[i]))) {
-        map[field.key] = i;
-        used.add(i);
-        break;
+      let score = 0;
+      for (const c of field.cand) {
+        if (normHeaders[i].includes(c)) score = Math.max(score, c.length);
+        else if (c.includes(normHeaders[i])) score = Math.max(score, normHeaders[i].length);
       }
+      if (score > 0) pairs.push({ key: field.key, col: i, score, order });
     }
+  });
+  // Best score first; ties keep the previous order (field order, then leftmost column).
+  pairs.sort((a, b) => b.score - a.score || a.order - b.order || a.col - b.col);
+  for (const p of pairs) {
+    if (map[p.key] !== undefined || used.has(p.col)) continue;
+    map[p.key] = p.col;
+    used.add(p.col);
   }
 
   return map;

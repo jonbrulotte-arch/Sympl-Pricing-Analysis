@@ -80,7 +80,7 @@ export const IMPORT_FIELDS = [
   { key: "priceShopify", label: "Shopify price", req: false, cand: ["shopifywebsiteprice", "shopifyprice", "websiteprice", "dtcprice"] },
   { key: "priceFBM", label: "Amazon FBM price", req: false, cand: ["amzrakprice", "amazonfbmprice", "amzfbmprice", "fbmprice", "amazonlistprice", "amazonprice", "amzprice"] },
   { key: "priceFBA", label: "Amazon FBA price", req: false, cand: ["amzrakfbaprice", "amazonfbaprice", "amzfbaprice", "fbaprice", "fbalistprice"] },
-  { key: "shipping", label: "Shipping cost", req: false, cand: ["shippingcost", "shipcost", "shipping", "freight", "outboundshipping"] },
+  { key: "shipping", label: "Shipping cost", req: false, cand: ["shippingcost", "standardshippingcost", "standardshipping", "shipcost", "shipping", "freight", "outboundshipping"] },
   { key: "mcfShip", label: "MCF shipping cost", req: false, cand: ["mcfshippingcost", "mcfshipping", "mcffulfillmentfee", "mcffee"] },
   { key: "mcfFreight", label: "To MCF freight", req: false, cand: ["tomcffreightcost", "mcffreightcost", "tomcffreight", "inboundfreight", "freighttomcf"] },
   { key: "royalty", label: "Royalty", req: false, cand: ["royalty", "royaltyrate", "royaltyfee", "licensefee"] },

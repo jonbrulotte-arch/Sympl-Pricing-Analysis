@@ -6,6 +6,24 @@ export function parseNum(v: unknown): number {
   return isFinite(n) ? n : 0;
 }
 
+/**
+ * The first value of a list-valued cell. Salsify exports multi-value properties in one cell, as
+ * "a | b", "a; b", "a, b", a newline-separated list or a JSON-style array "[a, b]".
+ * A comma only separates values when it isn't a thousands separator ("1,250.00" stays whole).
+ * Single values (and non-strings) come back unchanged.
+ */
+export function firstListValue(v: unknown): unknown {
+  if (Array.isArray(v)) return v.length ? firstListValue(v[0]) : null;
+  if (typeof v !== "string") return v;
+  let s = v.trim();
+  if (s.startsWith("[") && s.endsWith("]")) s = s.slice(1, -1);
+  let first = s.split(/\s*(?:\||;|\r?\n)\s*/).find((p) => p.trim() !== "") ?? "";
+  if (first.includes(",") && !/^\$?-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(first.trim())) {
+    first = first.split(",").find((p) => p.trim() !== "") ?? "";
+  }
+  return first.trim().replace(/^["']|["']$/g, "");
+}
+
 const DISC_RE = /discont|selldown|sell.?down|liquidat|eol|end.?of.?life|obsolete|phase.?out/i;
 const ACTIVE_RE = /salesinventory|active|current|stock|sellable/i;
 
