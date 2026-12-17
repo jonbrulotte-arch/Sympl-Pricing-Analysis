@@ -30,9 +30,6 @@ export default function SpreadsheetImportPage() {
     created: number;
     updated: number;
     unchanged: number;
-    upsWeightBreakpoint?: number | null;
-    usedUpsShipping?: number;
-    missingUpsShipping?: number;
   } | null>(null);
 
   const processFile = useCallback((file: File) => {
@@ -369,16 +366,6 @@ export default function SpreadsheetImportPage() {
             <p className="text-gray-600 mb-1">{result.created} new products added to the catalog</p>
             <p className="text-gray-600 mb-1">{result.updated} existing products updated</p>
             <p className="text-gray-600 mb-1">{result.unchanged} products unchanged</p>
-            {!!result.usedUpsShipping && (
-              <p className="text-gray-600 mb-1">
-                {result.usedUpsShipping} SKUs at {result.upsWeightBreakpoint} lb or more use the UPS shipping cost
-              </p>
-            )}
-            {!!result.missingUpsShipping && (
-              <p className="text-amber-700 mb-1">
-                {result.missingUpsShipping} SKUs at {result.upsWeightBreakpoint} lb or more have no UPS shipping cost, so they kept Shipping Cost
-              </p>
-            )}
             <div className="mb-5" />
             <div className="flex gap-3 justify-center">
               <Button onClick={() => router.push("/products")}>

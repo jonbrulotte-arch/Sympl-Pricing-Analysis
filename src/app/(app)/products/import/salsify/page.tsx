@@ -17,9 +17,6 @@ interface SyncResult {
   duplicates: number;
   totalRows: number;
   createdProducts: { sku: string; name: string | null }[];
-  upsWeightBreakpoint: number | null;
-  usedUpsShipping: number;
-  missingUpsShipping: number;
 }
 
 function downloadSupplementalSheet(products: { sku: string; name: string | null }[]) {
@@ -82,9 +79,6 @@ export default function SalsifySyncPage() {
             duplicates: e.duplicates ?? 0,
             totalRows: e.totalRows ?? 0,
             createdProducts: Array.isArray(e.createdProducts) ? e.createdProducts : [],
-            upsWeightBreakpoint: e.upsWeightBreakpoint ?? null,
-            usedUpsShipping: e.usedUpsShipping ?? 0,
-            missingUpsShipping: e.missingUpsShipping ?? 0,
           });
           break;
         }
@@ -112,7 +106,7 @@ export default function SalsifySyncPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Salsify Sync</h1>
           <p className="text-sm text-gray-500 mt-0.5">
-            Pull product data from your Salsify channel export into the product database.
+            Pull product data from Salsify into the product database, using the Salsify field mapping.
           </p>
         </div>
       </div>
@@ -123,26 +117,16 @@ export default function SalsifySyncPage() {
             <Check className="h-12 w-12 text-green-500 mx-auto mb-4" />
             <h2 className="text-xl font-bold text-gray-900 mb-2">Sync Complete</h2>
             {result.totalRows > 0 && (
-              <p className="text-sm text-gray-500 mb-3">{result.totalRows} rows in the channel export</p>
+              <p className="text-sm text-gray-500 mb-3">{result.totalRows} products read from Salsify</p>
             )}
             <p className="text-gray-600 mb-1">{result.created} new products created</p>
             <p className="text-gray-600 mb-1">{result.updated} existing products updated</p>
             <p className="text-gray-600 mb-1">{result.unchanged} products unchanged</p>
             {result.skipped > 0 && (
-              <p className="text-amber-700 mb-1">{result.skipped} rows skipped (blank SKU)</p>
+              <p className="text-amber-700 mb-1">{result.skipped} products skipped (no value in the mapped SKU property)</p>
             )}
             {result.duplicates > 0 && (
               <p className="text-amber-700 mb-1">{result.duplicates} duplicate SKU rows merged</p>
-            )}
-            {result.usedUpsShipping > 0 && (
-              <p className="text-gray-600 mb-1">
-                {result.usedUpsShipping} SKUs at {result.upsWeightBreakpoint} lb or more use the UPS shipping cost
-              </p>
-            )}
-            {result.missingUpsShipping > 0 && (
-              <p className="text-amber-700 mb-1">
-                {result.missingUpsShipping} SKUs at {result.upsWeightBreakpoint} lb or more have no UPS shipping cost, so they kept Shipping Cost
-              </p>
             )}
             {result.createdProducts.length > 0 && (
               <div className="mt-6 mx-auto max-w-md rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-left">
@@ -183,7 +167,7 @@ export default function SalsifySyncPage() {
           <div className="animate-spin h-8 w-8 border-2 border-blue-600 border-t-transparent rounded-full mx-auto mb-4" />
           <p className="text-gray-600">Syncing from Salsify...</p>
           <p className="text-sm text-gray-500 mt-1">
-            {syncProgress > 0 ? `${syncProgress} products processed so far` : "Triggering channel export..."}
+            {syncProgress > 0 ? `${syncProgress} products processed so far` : "Reading products from Salsify..."}
           </p>
           <p className="text-xs text-gray-400 mt-2">
             This can take several minutes depending on the size of your catalog.
@@ -194,13 +178,13 @@ export default function SalsifySyncPage() {
           <Card>
             <CardContent className="py-6">
               <p className="text-sm text-gray-700 mb-4">
-                This will trigger the configured Salsify channel export, download the file, and import
-                all product data (attributes, costs, prices, and shipping) into the product database.
+                This reads every product from Salsify and imports the fields in the Salsify field mapping
+                (attributes, costs, prices, and shipping) into the product database.
               </p>
               <p className="text-sm text-gray-500 mb-4">
                 Every SKU in the export is imported into the product catalog, whether or not it is
-                assigned to a customer. Column headers are matched to product fields automatically.
-                Prices are stored per price field and apply to any customer channel using that field
+                assigned to a customer. Each field comes from the Salsify property it&apos;s mapped to; when a
+                property holds several values, only the first is used. Prices are stored per price field and apply to any customer channel using that field
                 once the product is added to one of the customer&apos;s projects.
               </p>
               <div className="flex items-center gap-3">
@@ -227,7 +211,7 @@ export default function SalsifySyncPage() {
               </Link>.
             </p>
             <p>
-              The Salsify Channel ID is configured by an admin in{" "}
+              The Salsify field mapping is configured by an admin in{" "}
               <span className="font-medium">Admin &gt; Settings</span>.
             </p>
           </div>

@@ -75,9 +75,7 @@ export interface ProductRow {
   priceFBM?: number | null;
   priceFBA?: number | null;
   shipping?: number | null;
-  /** Import-only: UPS shipping cost, used instead of `shipping` at or above the weight break point. */
-  upsShipping?: number | null;
-  /** Shipping weight in lb, checked against the UPS weight break point and saved on the product. */
+  /** Shipping weight in lb, saved on the product. */
   shippingWeight?: number | null;
   mcfShip?: number | null;
   mcfFreight?: number | null;

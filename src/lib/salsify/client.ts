@@ -1,10 +1,10 @@
-// Salsify API client: product listing, channel export, and bulk product updates.
+// Salsify API client: product listing and bulk product updates.
 
 import { salsifyFetch } from "@/lib/salsify-http";
 
 const SALSIFY_API_BASE = "https://app.salsify.com/api/v1";
 const PAGE_SIZE = 100;
-const MAX_PAGES = 500; // safety cap against a runaway/misbehaving API
+const MAX_PAGES = 2000; // safety cap against a runaway/misbehaving API (200,000 products)
 
 export type SalsifyProduct = Record<string, unknown>;
 
@@ -28,30 +28,42 @@ export async function fetchProductsPage(orgId: string, apiKey: string, page: num
   return { batch, status: res.status };
 }
 
+/**
+ * Walks every product in the org, one page (100 products) at a time, handing each page to `onPage`
+ * so callers can keep only what they need instead of holding the whole catalog in memory.
+ * Throws rather than stopping silently if the catalog is larger than the page cap.
+ */
+export async function forEachSalsifyProductPage(
+  orgId: string,
+  apiKey: string,
+  onPage: (batch: SalsifyProduct[], pagesFetched: number, productsFetched: number) => void | Promise<void>,
+): Promise<number> {
+  let fetched = 0;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    let batch: SalsifyProduct[];
+    try {
+      ({ batch } = await fetchProductsPage(orgId, apiKey, page, PAGE_SIZE));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw new Error(`${message} (on page ${page}, ${fetched} product(s) fetched so far)`);
+    }
+    fetched += batch.length;
+    await onPage(batch, page, fetched);
+    if (batch.length < PAGE_SIZE) return fetched;
+  }
+  throw new Error(`Salsify returned more than ${MAX_PAGES * PAGE_SIZE} products; stopped so the catalog isn't imported partially.`);
+}
+
 export async function fetchAllSalsifyProducts(
   orgId: string,
   apiKey: string,
   onPage?: (pagesFetched: number, productsFetched: number) => void | Promise<void>
 ): Promise<SalsifyProduct[]> {
   const products: SalsifyProduct[] = [];
-  let page = 1;
-
-  while (page <= MAX_PAGES) {
-    let batch: SalsifyProduct[];
-    try {
-      ({ batch } = await fetchProductsPage(orgId, apiKey, page, PAGE_SIZE));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      throw new Error(`${message} (on page ${page}, ${products.length} product(s) fetched so far)`);
-    }
-
+  await forEachSalsifyProductPage(orgId, apiKey, async (batch, pages, fetched) => {
     products.push(...batch);
-    if (onPage) await onPage(page, products.length);
-
-    if (batch.length < PAGE_SIZE) break;
-    page += 1;
-  }
-
+    if (onPage) await onPage(pages, fetched);
+  });
   return products;
 }
 
@@ -157,74 +169,6 @@ export function firstDelimited(value: unknown): string | null {
   const str = String(value);
   const first = str.split(" | ")[0]?.trim();
   return first || null;
-}
-
-/** Trigger a pre-configured Salsify channel export. Returns the run ID for polling. */
-export async function triggerChannelExport(
-  apiKey: string,
-  channelId: string,
-): Promise<{ runId: string }> {
-  const url = `https://app.salsify.com/api/channels/${encodeURIComponent(channelId)}/runs`;
-  const res = await salsifyFetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({}),
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`Failed to trigger Salsify export (${res.status}): ${text || res.statusText}`);
-  }
-
-  const data = await res.json();
-  const runId = data.id ?? data.run_id;
-  if (!runId) throw new Error("Salsify export response missing run ID");
-  return { runId: String(runId) };
-}
-
-/** Poll the latest channel export run for completion. Returns status and download URL when done. */
-export async function pollExportStatus(
-  apiKey: string,
-  channelId: string,
-  runId: string,
-): Promise<{ status: string; url?: string }> {
-  const url = `https://app.salsify.com/api/channels/${encodeURIComponent(channelId)}/runs/${encodeURIComponent(runId)}`;
-  const res = await salsifyFetch(url, {
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      Accept: "application/json",
-    },
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`Failed to poll export status (${res.status}): ${text || res.statusText}`);
-  }
-
-  const data = await res.json();
-  return {
-    status: String(data.status ?? "unknown"),
-    url: data.product_export_url ?? data.url ?? data.download_url ?? undefined,
-  };
-}
-
-/** Download a completed export file from the pre-signed S3 URL. No auth header — the URL carries its own signature. */
-export async function downloadExportFile(
-  downloadUrl: string,
-): Promise<ArrayBuffer> {
-  const res = await salsifyFetch(downloadUrl, {
-    timeoutMs: 120_000,
-  });
-
-  if (!res.ok) {
-    throw new Error(`Failed to download export file (${res.status}): ${res.statusText}`);
-  }
-
-  return res.arrayBuffer();
 }
 
 export interface SalsifyProductUpdate {

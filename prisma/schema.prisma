@@ -183,7 +183,7 @@ model Product {
   amzCategory     String?
   amzItemType     String?
   inventoryStatus String?
-  shippingWeight  Float? // lb, from imports; picks UPS vs standard shipping cost
+  shippingWeight  Float? // lb, from imports (shown on the product page)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -417,8 +417,10 @@ model ProductPrice {
 model AppSettings {
   id                  String   @id @default("singleton")
   salsifyOrgId        String?
-  salsifyChannelId    String?
+  salsifyChannelId    String?  // no longer used: the product sync reads the API through salsifyFieldMapping
   salsifySyncEnabled  Boolean  @default(false)
+  // Products → Salsify Sync: IMPORT_FIELDS key → Salsify property ID (the global field mapping)
+  salsifyFieldMapping Json?
   salsifyDebugEnabled Boolean  @default(false)
   // White-label branding; null name = default "Sympl PA"
   platformName        String?
@@ -426,7 +428,7 @@ model AppSettings {
   logoMimeType        String?
   logoUpdatedAt       DateTime?
   hideLoginBranding   Boolean  @default(false)
-  // Imports use "UPS Shipping Cost" as the shipping cost for SKUs at or above this weight (lb); null = off
+  // No longer used: shipping is one blended cost per SKU (the UPS weight rule was retired). Kept so no data is dropped.
   upsWeightBreakpoint Float?   @default(14)
   updatedAt           DateTime @updatedAt
 }

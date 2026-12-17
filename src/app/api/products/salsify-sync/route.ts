@@ -2,19 +2,21 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
-import { triggerChannelExport, pollExportStatus, downloadExportFile } from "@/lib/salsify/client";
-import { readExportSheet } from "@/lib/import/stream-parse";
-import { autoMapColumns } from "@/lib/import/auto-map";
-import { buildRows } from "@/lib/import/build-rows";
-import { applyShippingWeightRule, getUpsWeightBreakpoint, weightRuleNote, weightRuleSummary } from "@/lib/import/shipping-weight";
+import { forEachSalsifyProductPage } from "@/lib/salsify/client";
+import { mapSalsifyProduct } from "@/lib/salsify/map-products";
+import { loadGlobalSalsifyMapping } from "@/lib/salsify/global-mapping";
 import { upsertGlobalProducts } from "@/lib/db/upsert-global-products";
+import type { ProductRow } from "@/lib/pricing/types";
 import { randomUUID } from "crypto";
 import { logActivity } from "@/lib/activity-log";
 import { getPermissions } from "@/lib/permissions";
 
-const POLL_INTERVAL_MS = 3_000;
-const MAX_POLL_ATTEMPTS = 300; // ~15 minutes
+const PROGRESS_UPDATE_EVERY_N_PAGES = 3;
 
+/**
+ * Products → Salsify Sync: reads every product from the Salsify API and imports the fields set in
+ * the global field mapping (Admin > Settings) into the product catalog.
+ */
 export async function POST() {
   const session = await auth();
   if (!session?.user?.id) {
@@ -28,10 +30,10 @@ export async function POST() {
     return NextResponse.json({ error: creds.error }, { status: creds.status });
   }
 
-  const appSettings = await prisma.appSettings.findUnique({ where: { id: "singleton" } });
-  if (!appSettings?.salsifyChannelId) {
+  const mapping = await loadGlobalSalsifyMapping();
+  if (!mapping.sku) {
     return NextResponse.json(
-      { error: "No Salsify Channel ID is configured. Ask an admin to set it in Admin Settings." },
+      { error: "The Salsify field mapping isn't set up yet. Ask an admin to map the fields in Admin > Settings > Salsify Field Mapping." },
       { status: 400 },
     );
   }
@@ -42,68 +44,39 @@ export async function POST() {
       id: importId,
       customerId: null,
       uploadedById: session.user.id,
-      fileName: "salsify-channel-export",
+      fileName: "Salsify sync",
       source: "salsify",
       status: "processing",
+      columnMap: mapping,
     },
   });
 
-  runSalsifySync(
-    importId,
-    creds.credentials.apiKey,
-    appSettings.salsifyChannelId,
-  ).catch((err) => {
+  runSalsifySync(importId, creds.credentials.apiKey, creds.credentials.organizationId, new Map(Object.entries(mapping))).catch((err) => {
     console.error("[salsify-sync] background task failed:", err);
   });
 
   return NextResponse.json({ importId, status: "processing" }, { status: 202 });
 }
 
-async function runSalsifySync(
-  importId: string,
-  apiKey: string,
-  channelId: string,
-) {
+async function runSalsifySync(importId: string, apiKey: string, orgId: string, fields: Map<string, string>) {
   try {
-    const { runId } = await triggerChannelExport(apiKey, channelId);
-
-    let downloadUrl: string | undefined;
-    for (let i = 0; i < MAX_POLL_ATTEMPTS; i++) {
-      await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
-      const result = await pollExportStatus(apiKey, channelId, runId);
-
-      if (result.status === "completed" && result.url) {
-        downloadUrl = result.url;
-        break;
-      }
-      if (result.status === "failed") {
-        throw new Error("Salsify export run failed");
-      }
+    // Keep only the mapped fields of each page, not every product's full record.
+    const rows: ProductRow[] = [];
+    const totalRows = await stage("Couldn't read products from Salsify", () =>
+      forEachSalsifyProductPage(orgId, apiKey, async (batch, pages, fetched) => {
+        for (const product of batch) {
+          const row = mapSalsifyProduct(product, fields);
+          if (row) rows.push(row);
+        }
+        if (pages % PROGRESS_UPDATE_EVERY_N_PAGES === 0) {
+          await prisma.import.update({ where: { id: importId }, data: { rowCount: fetched } }).catch(() => {});
+        }
+      }),
+    );
+    console.log(`[salsify-sync] import ${importId}: ${totalRows} products read, ${rows.length} with a SKU`);
+    if (rows.length === 0) {
+      throw new Error(`None of the ${totalRows} Salsify products has a value in the mapped SKU property (${fields.get("sku")}).`);
     }
-
-    if (!downloadUrl) {
-      throw new Error("Salsify export timed out waiting for completion");
-    }
-
-    const fileBuffer = await stage("Couldn't download the Salsify export", () => downloadExportFile(downloadUrl!));
-    const fileInfo = describeExportFile(fileBuffer);
-    console.log(`[salsify-sync] import ${importId}: downloaded ${fileInfo}`);
-    // Streamed row by row, keeping only the mapped columns: large exports exceed Node's string limit
-    // when the whole sheet is parsed at once.
-    const sheet = await stage(`Couldn't read the export file (${fileInfo})`, () => readExportSheet(fileBuffer, autoMapColumns));
-    if (!sheet || sheet.headers.length === 0) throw new Error("Export file contains no data");
-
-    const columnMap = sheet.columnMap;
-    if (columnMap.sku === undefined) {
-      const headers = sheet.headers.filter(Boolean).slice(0, 30).join(", ");
-      throw new Error(`Export file has no recognizable SKU column. Headers found: ${headers}`);
-    }
-
-    const rows = buildRows(sheet.data, sheet.compactMap);
-    if (rows.length === 0) throw new Error("No valid product rows found in export");
-    const weightRule = applyShippingWeightRule(rows, await getUpsWeightBreakpoint());
-
-    const totalRows = sheet.totalRows;
     const skipped = totalRows - rows.length;
 
     const { created, updated, unchanged, duplicates, createdProducts } = await stage(`Couldn't save the ${rows.length} products`, () =>
@@ -118,17 +91,15 @@ async function runSalsifySync(
       data: {
         status: "complete",
         rowCount: productCount,
-        columnMap: columnMap as Record<string, number>,
-        sheetName: sheet.name,
-        errors: { created, updated, unchanged, skipped, duplicates, totalRows, createdProducts, ...weightRuleSummary(weightRule) },
+        errors: { created, updated, unchanged, skipped, duplicates, totalRows, createdProducts },
       },
     });
 
     logActivity({
       action: "import.salsify",
       category: "import",
-      summary: `Salsify sync completed: ${created} created, ${updated} updated, ${unchanged} unchanged (${totalRows} rows)${weightRuleNote(weightRule)}`,
-      detail: { importId, totalRows, created, updated, unchanged, skipped, duplicates, ...weightRuleSummary(weightRule) },
+      summary: `Salsify sync completed: ${created} created, ${updated} updated, ${unchanged} unchanged (${totalRows} products)`,
+      detail: { importId, totalRows, created, updated, unchanged, skipped, duplicates },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -158,10 +129,4 @@ async function stage<T>(what: string, run: () => Promise<T>): Promise<T> {
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(`${what}: ${message}`, { cause: err });
   }
-}
-
-function describeExportFile(buf: ArrayBuffer): string {
-  const bytes = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
-  const kind = bytes[0] === 0x50 && bytes[1] === 0x4b ? "xlsx/zip" : bytes[0] === 0x7b || bytes[0] === 0x5b ? "JSON" : "CSV/text";
-  return `${kind}, ${(buf.byteLength / 1e6).toFixed(1)} MB`;
 }

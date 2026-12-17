@@ -122,7 +122,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
         title: "A product's page",
         blocks: [
           { p: "Click a SKU anywhere in the platform to open its page. It shows the product's brand, inventory status, ASIN, FBA class and shipping weight, plus its history. Click the ASIN, here or in a SKU's details in an analysis, to open the product's Amazon listing in a new tab." },
-          { p: "Shipping weight comes from imports. When it's at or above the UPS weight break point, the card notes that the SKU's shipping cost uses the UPS rate." },
+          { p: "Shipping weight comes from imports and is shown for reference. Shipping cost is one blended cost per SKU, whatever the carrier." },
           { p: "If your role can update products, the **Cost & Shipping** card lets you enter a new unit cost or shipping cost. Each save adds a history record; nothing is overwritten." },
           { p: "The **FOB Unit Cost** field holds the separate cost that Direct Import (FOB/FCA) channels use. Its changes show in the **FOB Cost History** card." },
           { note: "A red banner marks discontinued SKUs, which are being sold through remaining stock and won't be reordered. Be careful raising prices on them.", tone: "warning" },
@@ -184,7 +184,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
             table: {
               head: ["Import", "Use it for"],
               rows: [
-                ["Salsify Sync", "Pulls the full catalog from your Salsify channel export: names, brands, item types, prices and shipping."],
+                ["Salsify Sync", "Pulls the full catalog from Salsify, using the Salsify field mapping: names, brands, item types, prices and shipping."],
                 ["Import Spreadsheet", "Loads products from an .xlsx, .xls or .csv file, mapping its columns to fields."],
                 ["Supplemental Data", "Updates unit cost, FOB unit cost and MCF freight for SKUs that already exist."],
                 ["Import MCF Freight", "Pulls the latest average MCF freight per SKU from the freight report."],
@@ -197,7 +197,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
         id: "salsify-sync",
         title: "Salsify Sync",
         blocks: [
-          { steps: ["Make sure your Salsify API key is saved in **My Profile**.", "Open **Salsify Sync** and start the sync.", "Wait while the channel export runs; large catalogs can take several minutes.", "When it finishes, you can download a supplemental sheet listing SKUs that still need cost data."] },
+          { steps: ["Make sure your Salsify API key is saved in **My Profile**.", "Open **Salsify Sync** and start the sync.", "Wait while every product is read from Salsify; large catalogs can take several minutes.", "When it finishes, you can download a supplemental sheet listing SKUs that still need cost data."] },
           { note: "Salsify must be enabled by an administrator before anyone can sync." },
         ],
       },
@@ -211,19 +211,10 @@ export const HELP_ARTICLES: HelpArticle[] = [
       },
       {
         id: "shipping-weight",
-        title: "Heavy SKUs and UPS shipping",
+        title: "Salsify field mapping and shipping",
         blocks: [
-          { p: "When a Salsify Sync or spreadsheet import includes **Shipping Weight** and **UPS Shipping Cost**, each SKU's per-unit shipping cost is picked by weight:" },
-          {
-            table: {
-              head: ["Shipping Weight", "Shipping cost used"],
-              rows: [
-                ["At or above the UPS weight break point (14 lb unless an admin changed it)", "UPS Shipping Cost"],
-                ["Below the break point, or no weight given", "Shipping Cost"],
-              ],
-            },
-          },
-          { note: "A heavy SKU with no UPS Shipping Cost keeps its Shipping Cost, and the import summary counts it so you can fill in the missing value." },
+          { p: "**Salsify Sync** reads each product field from the Salsify property an administrator maps it to in **Admin > Settings > Salsify Field Mapping**. Fields left blank aren't imported." },
+          { list: ["When a property holds several values (a list, or values on separate lines), only the **first** value is used. For example, a shipping rate stored with a note, carrier and date imports as the rate.", "Localized properties use their en-US value.", "**Shipping cost** is one blended cost per SKU, whatever the carrier; there's no separate UPS cost or weight rule."] },
         ],
       },
       {
@@ -790,7 +781,8 @@ export const HELP_ARTICLES: HelpArticle[] = [
           {
             list: [
               "**Platform Name & Logo**: replace the platform's name and logo everywhere. **Hide logo and name on the sign-in pages** removes every sign of the platform from the sign-in pages for anyone not signed in, including the browser tab title.",
-              "**Salsify Integration**: enable syncing, and set the Organization ID and Channel Export ID. Each user adds their own API key in My Profile. The **UPS Weight Break Point** (14 lb by default) sets the weight at which imports use UPS Shipping Cost instead of Shipping Cost; leave it blank to turn that off.",
+              "**Salsify Integration**: enable syncing and set the Organization ID. Each user adds their own API key in My Profile.",
+              "**Salsify Field Mapping**: the Salsify property each product field comes from in Products → Salsify Sync. **Start from a customer's mapping** copies a customer's mapping in to review and save.",
               "**Email Configuration**: the account used for invitations and password resets. Send a test email to check it.",
               "**Purge Products Database** (Danger Zone): permanently removes all products and their history.",
             ],

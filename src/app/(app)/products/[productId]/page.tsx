@@ -15,7 +15,6 @@ import { AlertTriangle, Calculator } from "lucide-react";
 import { LocalDateTime } from "@/components/ui/local-date-time";
 import { NavigatingButton } from "@/components/ui/navigating-link";
 import { AddToProject, type ProjectOption } from "@/components/products/add-to-project";
-import { getUpsWeightBreakpoint } from "@/lib/import/shipping-weight";
 import { AsinLink } from "@/components/products/asin-link";
 
 /** Change from the previous record; increases are red because these are costs. */
@@ -134,8 +133,6 @@ export default async function ProductDetailPage({
 
   const canSingleSku = permissions.has("module:singleSku");
   const canProjects = permissions.has("module:projects");
-  const upsBreakpoint = product.shippingWeight != null ? await getUpsWeightBreakpoint() : null;
-  const usesUps = upsBreakpoint != null && product.shippingWeight != null && product.shippingWeight >= upsBreakpoint;
 
   let projectOptions: ProjectOption[] = [];
   if (canProjects) {
@@ -276,9 +273,6 @@ export default async function ProductDetailPage({
             <CardContent className="py-4">
               <p className="text-xs text-gray-600">Shipping Weight</p>
               <p className="text-sm">{product.shippingWeight.toLocaleString(undefined, { maximumFractionDigits: 2 })} lb</p>
-              {usesUps && (
-                <p className="text-[11px] text-gray-500 mt-0.5">At or over {upsBreakpoint} lb: UPS rate</p>
-              )}
             </CardContent>
           </Card>
         )}

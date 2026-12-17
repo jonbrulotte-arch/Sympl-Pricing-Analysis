@@ -18,7 +18,7 @@ export function firstListValue(v: unknown): unknown {
   let s = v.trim();
   if (s.startsWith("[") && s.endsWith("]")) s = s.slice(1, -1);
   let first = s.split(/\s*(?:\||;|\r?\n)\s*/).find((p) => p.trim() !== "") ?? "";
-  if (first.includes(",") && !/^\$?-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(first.trim())) {
+  if (first.includes(",") && !/^\$?-?\d{1,3}(,\d{3})+(\.\d+)?(?![\d,])/.test(first.trim())) {
     first = first.split(",").find((p) => p.trim() !== "") ?? "";
   }
   return first.trim().replace(/^["']|["']$/g, "");
@@ -32,8 +32,12 @@ export function firstNumber(v: unknown): number | null {
   const first = firstListValue(v);
   if (first == null || first === "") return null;
   if (typeof first === "number") return isFinite(first) ? first : null;
-  const n = Number(String(first).replace(/[$,\s]/g, ""));
-  return isFinite(n) ? n : null;
+  const text = String(first).trim();
+  const n = Number(text.replace(/[$,\s]/g, ""));
+  if (isFinite(n)) return n;
+  // A value that starts with a number followed by text ("15.06 / 17.49 Large-Standard"): the number.
+  const lead = text.match(/^\$?\s*(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)(?![\d.])/);
+  return lead ? Number(lead[1].replace(/,/g, "")) : null;
 }
 
 const DISC_RE = /discont|selldown|sell.?down|liquidat|eol|end.?of.?life|obsolete|phase.?out/i;

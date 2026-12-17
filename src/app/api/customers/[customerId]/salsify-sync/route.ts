@@ -3,47 +3,14 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { randomUUID } from "crypto";
 import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
-import { fetchAllSalsifyProducts, type SalsifyProduct } from "@/lib/salsify/client";
-import { firstListValue, firstNumber } from "@/lib/pricing/helpers";
+import { forEachSalsifyProductPage } from "@/lib/salsify/client";
+import { mapSalsifyProduct } from "@/lib/salsify/map-products";
 import { upsertImportRows } from "@/lib/db/upsert-import-rows";
-import { applyShippingWeightRule, getUpsWeightBreakpoint, weightRuleNote, weightRuleSummary } from "@/lib/import/shipping-weight";
 import type { ProductRow } from "@/lib/pricing/types";
 import { logActivity } from "@/lib/activity-log";
-
-const STRING_FIELDS = new Set(["sku", "name", "brand", "asin", "fbaClass", "amzCategory", "amzItemType", "invStatus"]);
-const UNITS_CONSTANT_FIELD = "units";
-const PROGRESS_UPDATE_EVERY_N_PAGES = 3;
-
 import { canAccessCustomer } from "@/lib/permissions";
 
-function transformRows(salsifyProducts: SalsifyProduct[], propertyIdByField: Map<string, string>): ProductRow[] {
-  const rows: ProductRow[] = [];
-  for (const product of salsifyProducts) {
-    const row: Record<string, unknown> = {};
-    for (const [importFieldKey, propertyId] of propertyIdByField) {
-      if (importFieldKey === UNITS_CONSTANT_FIELD) {
-        row[importFieldKey] = 1;
-        continue;
-      }
-      const raw = product[propertyId];
-      if (raw == null) continue;
-      // A multi-value property (e.g. a shipping rate stored with a note, carrier and date) comes back
-      // as a list: numbers use its first value. Number() of the whole list would be NaN, and the
-      // value would be silently skipped.
-      if (STRING_FIELDS.has(importFieldKey)) {
-        const s = Array.isArray(raw) ? firstListValue(raw) : raw;
-        if (s != null && s !== "") row[importFieldKey] = String(s);
-      } else {
-        const n = firstNumber(raw);
-        if (n != null) row[importFieldKey] = n;
-      }
-    }
-    if (!row.sku) continue;
-    if (row.units == null) row.units = 1;
-    rows.push(row as ProductRow);
-  }
-  return rows;
-}
+const PROGRESS_UPDATE_EVERY_N_PAGES = 3;
 
 /** Runs after the HTTP response has already been sent — updates the Import row as it progresses. */
 async function runSalsifySyncInBackground(
@@ -55,12 +22,16 @@ async function runSalsifySyncInBackground(
   channels: { id: string; priceField: string }[]
 ) {
   try {
-    const salsifyProducts = await fetchAllSalsifyProducts(organizationId, apiKey, async (pagesFetched, productsFetched) => {
+    // Keep only the mapped fields of each page, not every product's full record.
+    const rows: ProductRow[] = [];
+    await forEachSalsifyProductPage(organizationId, apiKey, async (batch, pagesFetched, productsFetched) => {
+      for (const product of batch) {
+        const row = mapSalsifyProduct(product, propertyIdByField);
+        if (row) rows.push(row);
+      }
       if (pagesFetched % PROGRESS_UPDATE_EVERY_N_PAGES !== 0) return;
       await prisma.import.update({ where: { id: importId }, data: { rowCount: productsFetched } }).catch(() => {});
     });
-
-    const rows = transformRows(salsifyProducts, propertyIdByField);
 
     if (rows.length === 0) {
       await prisma.import.update({
@@ -70,20 +41,19 @@ async function runSalsifySyncInBackground(
       return;
     }
 
-    const weightRule = applyShippingWeightRule(rows, await getUpsWeightBreakpoint());
     await prisma.import.update({ where: { id: importId }, data: { rowCount: rows.length } });
 
     const { created, updated } = await upsertImportRows(customerId, importId, rows, channels);
     await prisma.import.update({
       where: { id: importId },
-      data: { status: "complete", rowCount: rows.length, errors: { created, updated, ...weightRuleSummary(weightRule) } },
+      data: { status: "complete", rowCount: rows.length, errors: { created, updated } },
     });
 
     logActivity({
       action: "import.salsify",
       category: "import",
-      summary: `Salsify sync completed: ${created} created, ${updated} updated (${rows.length} rows)${weightRuleNote(weightRule)}`,
-      detail: { importId, customerId, rowCount: rows.length, created, updated, ...weightRuleSummary(weightRule) },
+      summary: `Salsify sync completed: ${created} created, ${updated} updated (${rows.length} rows)`,
+      detail: { importId, customerId, rowCount: rows.length, created, updated },
       customerId,
     });
   } catch (err) {

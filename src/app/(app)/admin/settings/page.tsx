@@ -5,6 +5,7 @@ import { getPermissions } from "@/lib/permissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SalsifySettings } from "@/components/admin/salsify-settings";
+import { SalsifyFieldMappingSettings } from "@/components/admin/salsify-field-mapping";
 import { EmailSettings } from "@/components/admin/email-settings";
 import { PurgeProductsButton } from "@/components/admin/purge-products";
 import { BrandingSettings } from "@/components/admin/branding-settings";
@@ -127,6 +128,19 @@ export default async function AdminSettingsPage() {
           </CardHeader>
           <CardContent>
             <SalsifySettings />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Salsify Field Mapping</CardTitle>
+            <p className="text-xs text-gray-500">
+              The Salsify property each product field comes from in <strong>Products → Salsify Sync</strong>.
+              Customers keep their own mapping for their customer sync and publishing.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <SalsifyFieldMappingSettings />
           </CardContent>
         </Card>
 
