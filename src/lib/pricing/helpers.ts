@@ -24,6 +24,18 @@ export function firstListValue(v: unknown): unknown {
   return first.trim().replace(/^["']|["']$/g, "");
 }
 
+/**
+ * A number from a cell or Salsify property value that may hold several values (a list, or text
+ * such as "13.87\nStocked in Las Vegas…\nUSPS"): the first value, as a number. Null when it isn't one.
+ */
+export function firstNumber(v: unknown): number | null {
+  const first = firstListValue(v);
+  if (first == null || first === "") return null;
+  if (typeof first === "number") return isFinite(first) ? first : null;
+  const n = Number(String(first).replace(/[$,\s]/g, ""));
+  return isFinite(n) ? n : null;
+}
+
 const DISC_RE = /discont|selldown|sell.?down|liquidat|eol|end.?of.?life|obsolete|phase.?out/i;
 const ACTIVE_RE = /salesinventory|active|current|stock|sellable/i;
 

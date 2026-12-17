@@ -3,7 +3,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { randomUUID } from "crypto";
 import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
-import { fetchAllSalsifyProducts, firstDelimited, type SalsifyProduct } from "@/lib/salsify/client";
+import { fetchAllSalsifyProducts, type SalsifyProduct } from "@/lib/salsify/client";
+import { firstListValue, firstNumber } from "@/lib/pricing/helpers";
 import { upsertImportRows } from "@/lib/db/upsert-import-rows";
 import { applyShippingWeightRule, getUpsWeightBreakpoint, weightRuleNote, weightRuleSummary } from "@/lib/import/shipping-weight";
 import type { ProductRow } from "@/lib/pricing/types";
@@ -26,11 +27,16 @@ function transformRows(salsifyProducts: SalsifyProduct[], propertyIdByField: Map
       }
       const raw = product[propertyId];
       if (raw == null) continue;
-      if (importFieldKey === "mcfShip") {
-        row[importFieldKey] = firstDelimited(raw);
-        continue;
+      // A multi-value property (e.g. a shipping rate stored with a note, carrier and date) comes back
+      // as a list: numbers use its first value. Number() of the whole list would be NaN, and the
+      // value would be silently skipped.
+      if (STRING_FIELDS.has(importFieldKey)) {
+        const s = Array.isArray(raw) ? firstListValue(raw) : raw;
+        if (s != null && s !== "") row[importFieldKey] = String(s);
+      } else {
+        const n = firstNumber(raw);
+        if (n != null) row[importFieldKey] = n;
       }
-      row[importFieldKey] = STRING_FIELDS.has(importFieldKey) ? String(raw) : Number(raw);
     }
     if (!row.sku) continue;
     if (row.units == null) row.units = 1;

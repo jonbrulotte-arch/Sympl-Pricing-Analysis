@@ -2,8 +2,6 @@ import type { ProductRow } from "@/lib/pricing/types";
 import { IMPORT_FIELDS } from "@/lib/pricing/constants";
 import { firstListValue, parseNum } from "@/lib/pricing/helpers";
 
-/** Numeric fields that can arrive as a list of values, of which only the first is used. */
-const FIRST_VALUE_FIELDS = new Set(["shipping"]);
 
 export function buildRows(
   rawData: unknown[][],
@@ -28,9 +26,9 @@ export function buildRows(
           field.key === "invStatus") {
         (row as Record<string, unknown>)[field.key] = val != null ? String(val).trim() : undefined;
       } else {
-        // Salsify exports a multi-value property as a list in one cell ("12.95 | 18.50"): the
-        // standard shipping cost uses only the first value.
-        const n = parseNum(FIRST_VALUE_FIELDS.has(field.key) ? firstListValue(val) : val);
+        // Salsify exports a multi-value property as a list in one cell ("12.95 | 18.50", or a rate
+        // followed by notes on separate lines): only the first value is used.
+        const n = parseNum(firstListValue(val));
         (row as Record<string, unknown>)[field.key] = n !== 0 ? n : null;
       }
     }
