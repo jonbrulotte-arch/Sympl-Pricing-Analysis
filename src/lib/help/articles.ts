@@ -214,6 +214,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
         title: "Salsify field mapping and shipping",
         blocks: [
           { p: "**Salsify Sync** reads each product field from the Salsify property an administrator maps it to in **Admin > Settings > Salsify Field Mapping**. Fields left blank aren't imported." },
+          { note: "Products whose Salsify **Inventory Status** is **Discontinued** aren't synced, by either the product sync or a customer's sync." },
           { list: ["When a property holds several values (a list, or values on separate lines), only the **first** value is used. For example, a shipping rate stored with a note, carrier and date imports as the rate.", "Localized properties use their en-US value.", "**Shipping cost** is one blended cost per SKU, whatever the carrier; there's no separate UPS cost or weight rule."] },
         ],
       },

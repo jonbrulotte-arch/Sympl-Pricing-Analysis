@@ -28,10 +28,38 @@ export async function fetchProductsPage(orgId: string, apiKey: string, page: num
   return { batch, status: res.status };
 }
 
+/** One page of products, continuing after `cursor` (from the previous page's `meta.cursor`). */
+export async function fetchProductsCursorPage(
+  orgId: string,
+  apiKey: string,
+  cursor: string | null,
+  perPage: number,
+): Promise<{ batch: SalsifyProduct[]; nextCursor: string | null; total: number | null }> {
+  const params = new URLSearchParams({ per_page: String(perPage) });
+  if (cursor) params.set("cursor", cursor);
+  const url = `${SALSIFY_API_BASE}/orgs/${encodeURIComponent(orgId)}/products?${params}`;
+  const res = await salsifyFetch(url, {
+    headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+    timeoutMs: 60_000,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Salsify API error (${res.status}): ${text || res.statusText}`);
+  }
+  const data = await res.json();
+  const batch: SalsifyProduct[] = Array.isArray(data) ? data : (data.data ?? data.products ?? []);
+  const next = data?.meta?.cursor;
+  const total = Number(data?.meta?.total_entries);
+  return { batch, nextCursor: typeof next === "string" && next ? next : null, total: isFinite(total) ? total : null };
+}
+
 /**
  * Walks every product in the org, one page (100 products) at a time, handing each page to `onPage`
  * so callers can keep only what they need instead of holding the whole catalog in memory.
- * Throws rather than stopping silently if the catalog is larger than the page cap.
+ *
+ * Pages follow Salsify's cursor (`meta.cursor`, passed back as `cursor`): numbered pages stop at
+ * 10,000 results ("result_window limit ... exceeded 10000"). Throws rather than stopping silently
+ * when the cursor stops advancing or the catalog is larger than the page cap.
  */
 export async function forEachSalsifyProductPage(
   orgId: string,
@@ -39,19 +67,38 @@ export async function forEachSalsifyProductPage(
   onPage: (batch: SalsifyProduct[], pagesFetched: number, productsFetched: number) => void | Promise<void>,
 ): Promise<number> {
   let fetched = 0;
+  let cursor: string | null = null;
+  let total: number | null = null;
+  let lastId: unknown = undefined;
   for (let page = 1; page <= MAX_PAGES; page++) {
-    let batch: SalsifyProduct[];
+    let result: Awaited<ReturnType<typeof fetchProductsCursorPage>>;
     try {
-      ({ batch } = await fetchProductsPage(orgId, apiKey, page, PAGE_SIZE));
+      result = await fetchProductsCursorPage(orgId, apiKey, cursor, PAGE_SIZE);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       throw new Error(`${message} (on page ${page}, ${fetched} product(s) fetched so far)`);
     }
+    const { batch, nextCursor } = result;
+    total ??= result.total;
+    if (batch.length === 0) break;
+    // A cursor that doesn't move would return the same page forever.
+    const firstId = batch[0]["salsify:id"];
+    if (page > 1 && (nextCursor === cursor || (firstId !== undefined && firstId === lastId))) {
+      throw new Error(`Salsify's paging cursor stopped advancing on page ${page} (${fetched} product(s) fetched so far).`);
+    }
+    lastId = firstId;
     fetched += batch.length;
     await onPage(batch, page, fetched);
-    if (batch.length < PAGE_SIZE) return fetched;
+    if (batch.length < PAGE_SIZE || !nextCursor) break;
+    cursor = nextCursor;
+    if (page === MAX_PAGES) {
+      throw new Error(`Salsify returned more than ${MAX_PAGES * PAGE_SIZE} products; stopped so the catalog isn't imported partially.`);
+    }
   }
-  throw new Error(`Salsify returned more than ${MAX_PAGES * PAGE_SIZE} products; stopped so the catalog isn't imported partially.`);
+  if (total != null && fetched < total) {
+    throw new Error(`Salsify reported ${total} products but only ${fetched} could be read; stopped so the catalog isn't imported partially.`);
+  }
+  return fetched;
 }
 
 export async function fetchAllSalsifyProducts(

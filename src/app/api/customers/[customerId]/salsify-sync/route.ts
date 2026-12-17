@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { randomUUID } from "crypto";
 import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
 import { forEachSalsifyProductPage } from "@/lib/salsify/client";
-import { mapSalsifyProduct } from "@/lib/salsify/map-products";
+import { isDiscontinuedInSalsify, mapSalsifyProduct } from "@/lib/salsify/map-products";
 import { upsertImportRows } from "@/lib/db/upsert-import-rows";
 import type { ProductRow } from "@/lib/pricing/types";
 import { logActivity } from "@/lib/activity-log";
@@ -26,6 +26,7 @@ async function runSalsifySyncInBackground(
     const rows: ProductRow[] = [];
     await forEachSalsifyProductPage(organizationId, apiKey, async (batch, pagesFetched, productsFetched) => {
       for (const product of batch) {
+        if (isDiscontinuedInSalsify(product)) continue; // discontinued in Salsify: not synced
         const row = mapSalsifyProduct(product, propertyIdByField);
         if (row) rows.push(row);
       }

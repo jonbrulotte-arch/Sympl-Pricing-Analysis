@@ -51,3 +51,12 @@ export function mapSalsifyProduct(product: SalsifyProduct, fields: SalsifyFieldM
   if (row.units == null) row.units = 1;
   return row as unknown as ProductRow;
 }
+
+/** Salsify property whose "Discontinued" value keeps a product out of the syncs. */
+export const SALSIFY_STATUS_PROPERTY = "Inventory Status";
+
+/** True when the product's Salsify Inventory Status is "Discontinued": those products aren't synced. */
+export function isDiscontinuedInSalsify(product: SalsifyProduct): boolean {
+  const v = plainValue(product[SALSIFY_STATUS_PROPERTY]);
+  return typeof v === "string" && v.trim().toLowerCase() === "discontinued";
+}

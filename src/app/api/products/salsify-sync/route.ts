@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
 import { forEachSalsifyProductPage } from "@/lib/salsify/client";
-import { mapSalsifyProduct } from "@/lib/salsify/map-products";
+import { isDiscontinuedInSalsify, mapSalsifyProduct, SALSIFY_STATUS_PROPERTY } from "@/lib/salsify/map-products";
 import { loadGlobalSalsifyMapping } from "@/lib/salsify/global-mapping";
 import { upsertGlobalProducts } from "@/lib/db/upsert-global-products";
 import type { ProductRow } from "@/lib/pricing/types";
@@ -62,9 +62,15 @@ async function runSalsifySync(importId: string, apiKey: string, orgId: string, f
   try {
     // Keep only the mapped fields of each page, not every product's full record.
     const rows: ProductRow[] = [];
+    let discontinued = 0;
     const totalRows = await stage("Couldn't read products from Salsify", () =>
       forEachSalsifyProductPage(orgId, apiKey, async (batch, pages, fetched) => {
         for (const product of batch) {
+          // Discontinued in Salsify: not synced.
+          if (isDiscontinuedInSalsify(product)) {
+            discontinued++;
+            continue;
+          }
           const row = mapSalsifyProduct(product, fields);
           if (row) rows.push(row);
         }
@@ -73,11 +79,13 @@ async function runSalsifySync(importId: string, apiKey: string, orgId: string, f
         }
       }),
     );
-    console.log(`[salsify-sync] import ${importId}: ${totalRows} products read, ${rows.length} with a SKU`);
+    console.log(`[salsify-sync] import ${importId}: ${totalRows} products read, ${discontinued} discontinued, ${rows.length} imported rows`);
     if (rows.length === 0) {
-      throw new Error(`None of the ${totalRows} Salsify products has a value in the mapped SKU property (${fields.get("sku")}).`);
+      throw new Error(
+        `None of the ${totalRows - discontinued} Salsify products that aren't discontinued has a value in the mapped SKU property (${fields.get("sku")}).`,
+      );
     }
-    const skipped = totalRows - rows.length;
+    const skipped = totalRows - discontinued - rows.length;
 
     const { created, updated, unchanged, duplicates, createdProducts } = await stage(`Couldn't save the ${rows.length} products`, () =>
       upsertGlobalProducts(importId, rows, (processed) =>
@@ -91,15 +99,15 @@ async function runSalsifySync(importId: string, apiKey: string, orgId: string, f
       data: {
         status: "complete",
         rowCount: productCount,
-        errors: { created, updated, unchanged, skipped, duplicates, totalRows, createdProducts },
+        errors: { created, updated, unchanged, skipped, discontinued, duplicates, totalRows, createdProducts },
       },
     });
 
     logActivity({
       action: "import.salsify",
       category: "import",
-      summary: `Salsify sync completed: ${created} created, ${updated} updated, ${unchanged} unchanged (${totalRows} products)`,
-      detail: { importId, totalRows, created, updated, unchanged, skipped, duplicates },
+      summary: `Salsify sync completed: ${created} created, ${updated} updated, ${unchanged} unchanged (${totalRows} products, ${discontinued} discontinued and skipped)`,
+      detail: { importId, totalRows, created, updated, unchanged, skipped, discontinued, discontinuedProperty: SALSIFY_STATUS_PROPERTY, duplicates },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -14,6 +14,7 @@ interface SyncResult {
   updated: number;
   unchanged: number;
   skipped: number;
+  discontinued: number;
   duplicates: number;
   totalRows: number;
   createdProducts: { sku: string; name: string | null }[];
@@ -76,6 +77,7 @@ export default function SalsifySyncPage() {
             updated: e.updated ?? 0,
             unchanged: e.unchanged ?? 0,
             skipped: e.skipped ?? 0,
+            discontinued: e.discontinued ?? 0,
             duplicates: e.duplicates ?? 0,
             totalRows: e.totalRows ?? 0,
             createdProducts: Array.isArray(e.createdProducts) ? e.createdProducts : [],
@@ -122,6 +124,9 @@ export default function SalsifySyncPage() {
             <p className="text-gray-600 mb-1">{result.created} new products created</p>
             <p className="text-gray-600 mb-1">{result.updated} existing products updated</p>
             <p className="text-gray-600 mb-1">{result.unchanged} products unchanged</p>
+            {result.discontinued > 0 && (
+              <p className="text-gray-500 mb-1">{result.discontinued} discontinued products not synced</p>
+            )}
             {result.skipped > 0 && (
               <p className="text-amber-700 mb-1">{result.skipped} products skipped (no value in the mapped SKU property)</p>
             )}
@@ -179,7 +184,8 @@ export default function SalsifySyncPage() {
             <CardContent className="py-6">
               <p className="text-sm text-gray-700 mb-4">
                 This reads every product from Salsify and imports the fields in the Salsify field mapping
-                (attributes, costs, prices, and shipping) into the product database.
+                (attributes, costs, prices, and shipping) into the product database. Products whose Salsify
+                Inventory Status is Discontinued aren&apos;t synced.
               </p>
               <p className="text-sm text-gray-500 mb-4">
                 Every SKU in the export is imported into the product catalog, whether or not it is
