@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { loadCaseCosts } from "@/lib/db/case-costs";
 import { prisma } from "@/lib/prisma";
 import { notFound, redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,6 +118,9 @@ export default async function ProductDetailPage({
       if (latest) latestShipping[st] = Number(latest.amount);
     }
   }
+
+  // Case SKU ("00062-CASE-10"): unit and FOB cost come from the base part × the quantity.
+  const caseCost = canViewCost ? (await loadCaseCosts([product.sku])).get(product.sku) ?? null : null;
 
   // FOB unit cost: what Direct Import (FOB/FCA) channels analyze instead of the unit cost.
   const fobHistory = canViewCost ? await loadFobCostHistory(productId) : [];
@@ -284,6 +288,19 @@ export default async function ProductDetailPage({
           productId={productId}
           currentCost={canViewCost ? (latestCost ? Number(latestCost.cost) : null) : null}
           currentFobCost={fobHistory[0]?.cost ?? null}
+          caseCost={
+            caseCost
+              ? {
+                  baseSku: caseCost.baseSku,
+                  baseProductId: caseCost.baseProductId,
+                  qty: caseCost.qty,
+                  baseCost: caseCost.baseCost,
+                  baseFobCost: caseCost.baseFobCost,
+                  cost: caseCost.cost,
+                  fobCost: caseCost.fobCost,
+                }
+              : null
+          }
           currentShipping={latestShipping}
           hideCost={!canViewCost}
           shippingTypes={hasShippingChannels ? [...relevantShippingTypes] : []}
@@ -295,6 +312,11 @@ export default async function ProductDetailPage({
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="text-base">Cost History ({costHistory.length} records)</CardTitle>
+          {caseCost && costHistory.length > 0 && (
+            <p className="text-xs text-amber-700">
+              Not used: as a case SKU, this product&apos;s cost is {caseCost.baseSku}&apos;s cost × {caseCost.qty}.
+            </p>
+          )}
         </CardHeader>
         <CardContent>
           {costHistory.length === 0 ? (

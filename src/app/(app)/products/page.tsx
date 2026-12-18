@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { HAS_COST_WHERE, MISSING_COST_WHERE, loadCaseCosts } from "@/lib/db/case-costs";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { getPermissions, productVisibilityWhere } from "@/lib/permissions";
@@ -39,7 +40,7 @@ export default async function ProductsPage({
   const where = {
     ...baseWhere,
     ...(unassignedOnly ? { customers: { none: {} } } : {}),
-    ...(missing === "cost" ? { costHistories: { none: {} } } : {}),
+    ...(missing === "cost" ? MISSING_COST_WHERE : {}),
     ...(missing === "freight" ? { shippingCostHistories: { none: { shippingType: "mcf_freight" } } } : {}),
     ...(q
       ? {
@@ -66,7 +67,7 @@ export default async function ProductsPage({
     }),
     prisma.product.count({ where }),
     prisma.product.count({ where: baseWhere }),
-    canViewCost ? prisma.product.count({ where: { ...baseWhere, costHistories: { some: {} } } }) : Promise.resolve(0),
+    canViewCost ? prisma.product.count({ where: { AND: [baseWhere, HAS_COST_WHERE] } }) : Promise.resolve(0),
     prisma.product.count({
       where: { ...baseWhere, shippingCostHistories: { some: { shippingType: "mcf_freight" } } },
     }),
@@ -94,6 +95,16 @@ export default async function ProductsPage({
   ]);
 
   const costMap = new Map(latestCosts.map((c) => [c.productId, { cost: Number(c.cost), at: c.recordedAt }]));
+  // Case SKUs show their base part's cost × quantity.
+  if (canViewCost) {
+    const caseCosts = await loadCaseCosts(products.map((p) => p.sku));
+    for (const p of products) {
+      const c = caseCosts.get(p.sku);
+      if (!c) continue;
+      if (c.cost != null && c.baseCostAt) costMap.set(p.id, { cost: c.cost, at: c.baseCostAt });
+      else costMap.delete(p.id);
+    }
+  }
   const freightMap = new Map(latestMcfFreight.map((f) => [f.productId, Number(f.amount)]));
 
   const rows: ProductTableRow[] = products.map((p) => {

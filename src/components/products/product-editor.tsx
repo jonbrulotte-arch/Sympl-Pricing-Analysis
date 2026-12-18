@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
 import { Save } from "lucide-react";
 
 interface Props {
@@ -15,7 +16,19 @@ interface Props {
   currentShipping: Record<string, number>;
   hideCost?: boolean;
   shippingTypes?: string[];
+  /** Case SKU ("<base>-CASE-<qty>"): unit and FOB cost are the base part's × qty, shown read-only. */
+  caseCost?: {
+    baseSku: string;
+    baseProductId: string | null;
+    qty: number;
+    baseCost: number | null;
+    baseFobCost: number | null;
+    cost: number | null;
+    fobCost: number | null;
+  } | null;
 }
+
+const money = (n: number | null) => (n == null ? "—" : `$${n.toFixed(2)}`);
 
 const SHIPPING_LABELS: Record<string, string> = {
   std: "Standard Shipping",
@@ -24,7 +37,7 @@ const SHIPPING_LABELS: Record<string, string> = {
   fba_fee: "FBA Fee",
 };
 
-export function ProductEditor({ productId, currentCost, currentFobCost = null, currentShipping, hideCost, shippingTypes }: Props) {
+export function ProductEditor({ productId, currentCost, currentFobCost = null, currentShipping, hideCost, shippingTypes, caseCost = null }: Props) {
   const router = useRouter();
   const [fobCost, setFobCost] = useState(currentFobCost?.toString() ?? "");
   const [cost, setCost] = useState(currentCost?.toString() ?? "");
@@ -45,11 +58,11 @@ export function ProductEditor({ productId, currentCost, currentFobCost = null, c
 
     const body: Record<string, number> = {};
     const costVal = parseFloat(cost);
-    if (isFinite(costVal) && costVal >= 0 && costVal !== currentCost) {
+    if (!caseCost && isFinite(costVal) && costVal >= 0 && costVal !== currentCost) {
       body.cost = costVal;
     }
     const fobVal = parseFloat(fobCost);
-    if (!hideCost && isFinite(fobVal) && fobVal > 0 && fobVal !== currentFobCost) {
+    if (!caseCost && !hideCost && isFinite(fobVal) && fobVal > 0 && fobVal !== currentFobCost) {
       body.fobCost = fobVal;
     }
 
@@ -104,7 +117,19 @@ export function ProductEditor({ productId, currentCost, currentFobCost = null, c
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {!hideCost && (
+          {!hideCost && caseCost && (
+            <>
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Unit Cost</label>
+                <p className="h-9 flex items-center px-3 rounded-md border border-gray-200 bg-gray-50 text-sm text-gray-900">{money(caseCost.cost)}</p>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">FOB Unit Cost</label>
+                <p className="h-9 flex items-center px-3 rounded-md border border-gray-200 bg-gray-50 text-sm text-gray-900">{money(caseCost.fobCost)}</p>
+              </div>
+            </>
+          )}
+          {!hideCost && !caseCost && (
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1">Unit Cost</label>
             <div className="relative">
@@ -119,7 +144,7 @@ export function ProductEditor({ productId, currentCost, currentFobCost = null, c
             </div>
           </div>
           )}
-          {!hideCost && (
+          {!hideCost && !caseCost && (
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1" title="Used by Direct Import (FOB/FCA) channels instead of the unit cost">
               FOB Unit Cost
@@ -153,6 +178,23 @@ export function ProductEditor({ productId, currentCost, currentFobCost = null, c
             </div>
           ))}
         </div>
+        {!hideCost && caseCost && (
+          <p className="mt-3 text-xs text-gray-500">
+            Case of {caseCost.qty}: unit cost is{" "}
+            {caseCost.baseProductId ? (
+              <Link href={`/products/${caseCost.baseProductId}`} className="text-blue-600 hover:underline">{caseCost.baseSku}</Link>
+            ) : (
+              <span className="font-medium text-gray-700">{caseCost.baseSku}</span>
+            )}
+            &apos;s cost ({money(caseCost.baseCost)}) × {caseCost.qty}
+            {caseCost.baseFobCost != null && <>; FOB {money(caseCost.baseFobCost)} × {caseCost.qty}</>}.{" "}
+            {!caseCost.baseProductId
+              ? `${caseCost.baseSku} isn't in the product database, so this SKU has no cost.`
+              : caseCost.baseCost == null
+                ? `${caseCost.baseSku} has no unit cost yet, so this SKU has no cost.`
+                : `Change the cost on ${caseCost.baseSku}.`}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

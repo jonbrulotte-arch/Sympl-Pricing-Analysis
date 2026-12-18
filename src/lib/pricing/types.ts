@@ -68,6 +68,8 @@ export interface ProductRow {
   cost: number | null;
   /** FOB unit cost, used instead of `cost` on Direct Import channels. */
   fobCost?: number | null;
+  /** Set on case SKUs ("<base>-CASE-<qty>"): cost and fobCost are the base part's × qty. */
+  caseOf?: { baseSku: string; qty: number } | null;
   priceJSP?: number | null;
   priceMCF?: number | null;
   priceWM?: number | null;

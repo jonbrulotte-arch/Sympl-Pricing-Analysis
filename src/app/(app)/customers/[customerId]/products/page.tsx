@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { MISSING_COST_WHERE, loadCaseCosts } from "@/lib/db/case-costs";
 import { prisma } from "@/lib/prisma";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
@@ -49,7 +50,7 @@ export default async function CustomerProductsPage({
   const where = {
     ...linked,
     ...(channelFilter ? { channels: { some: { channelId: channelFilter.id } } } : {}),
-    ...(missingCost ? { costHistories: { none: {} } } : {}),
+    ...(missingCost ? MISSING_COST_WHERE : {}),
     ...(q
       ? {
           OR: [
@@ -99,6 +100,16 @@ export default async function CustomerProductsPage({
   ]);
   const projectMap = new Map(projectCounts.map((p) => [p.productId, p._count._all]));
   const costMap = new Map(latestCosts.map((c) => [c.productId, Number(c.cost)]));
+  // Case SKUs show their base part's cost × quantity.
+  if (canViewCost) {
+    const caseCosts = await loadCaseCosts(products.map((p) => p.sku));
+    for (const p of products) {
+      const c = caseCosts.get(p.sku);
+      if (!c) continue;
+      if (c.cost != null) costMap.set(p.id, c.cost);
+      else costMap.delete(p.id);
+    }
+  }
   const channelLabel = new Map(customer.channels.map((c) => [c.id, c.tabLabel]));
   const channelsByProduct = new Map<string, string[]>();
   for (const m of memberships) {

@@ -1,4 +1,5 @@
 import { missingTableAs } from "@/lib/db/missing-table";
+import { loadCaseCosts } from "@/lib/db/case-costs";
 import { prisma } from "@/lib/prisma";
 import type { ProductRow } from "@/lib/pricing/types";
 
@@ -67,6 +68,9 @@ export async function loadProductRows(
       : Promise.resolve([]),
   ]);
 
+  // Case SKUs ("00062-CASE-10") take their cost from the base part × the quantity.
+  const caseCosts = await loadCaseCosts(dbProducts.map((p) => p.sku));
+
   const costBy = new Map(costs.map((c) => [c.productId, Number(c.cost)]));
   const fobCostBy = new Map(fobCosts.map((c) => [c.productId, Number(c.cost)]));
   const shippingBy = new Map<string, Partial<ProductRow>>();
@@ -79,13 +83,14 @@ export async function loadProductRows(
   const fieldPriceBy = new Map(fieldPrices.map((p) => [`${p.productId}|${p.priceField}`, Number(p.price)]));
 
   return dbProducts.map((p) => {
-    const cost = costBy.get(p.id);
+    const caseCost = caseCosts.get(p.sku);
     const row: ProductRow = {
       productId: p.id,
       sku: p.sku,
       name: p.name ?? undefined,
-      cost: cost ?? null,
-      fobCost: fobCostBy.get(p.id) ?? null,
+      cost: caseCost ? caseCost.cost : (costBy.get(p.id) ?? null),
+      fobCost: caseCost ? caseCost.fobCost : (fobCostBy.get(p.id) ?? null),
+      caseOf: caseCost ? { baseSku: caseCost.baseSku, qty: caseCost.qty } : null,
       brand: p.brand ?? undefined,
       asin: p.asin ?? undefined,
       fbaClass: p.fbaClass ?? undefined,

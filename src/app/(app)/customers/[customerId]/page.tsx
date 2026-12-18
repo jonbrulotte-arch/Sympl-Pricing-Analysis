@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { MISSING_COST_WHERE } from "@/lib/db/case-costs";
 import { prisma } from "@/lib/prisma";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
@@ -38,7 +39,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ custo
   if (!customer) notFound();
 
   const [missingCost, stagedCount, activeProjectCount] = await Promise.all([
-    prisma.product.count({ where: { customers: { some: { customerId } }, costHistories: { none: {} } } }),
+    prisma.product.count({ where: { customers: { some: { customerId } }, ...MISSING_COST_WHERE } }),
     prisma.salsifyStaged.count({ where: { customerId } }),
     prisma.project.count({ where: { customerId, status: "active" } }),
   ]);

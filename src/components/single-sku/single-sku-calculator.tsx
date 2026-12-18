@@ -34,6 +34,8 @@ interface SetupProduct {
   shipping: Record<ShipComponentKey, number | null>;
   /** Whether the SKU is one of this customer's products (needed to commit its price). */
   onCustomer: boolean;
+  /** Case SKU: cost is the base part's × qty. */
+  caseOf?: { baseSku: string; qty: number } | null;
 }
 
 interface Setup {
@@ -553,6 +555,9 @@ export function SingleSkuCalculator({
   const costHidden = !!setup?.costHidden;
   // Direct Import (FOB/FCA) channels are analyzed against the FOB unit cost instead of the unit cost.
   const isFob = cfg?.costBasis === "fob";
+  // Case SKU ("00062-CASE-10"): its stored cost is the base part's cost × the quantity.
+  const caseOf = setup?.product?.caseOf;
+  const caseHint = caseOf ? `${caseOf.baseSku} cost × ${caseOf.qty}` : undefined;
   const productLabel = isNew ? "New SKU" : setup?.product?.sku ?? Object.values(setups)[0]?.product?.sku;
 
   return (
@@ -755,7 +760,7 @@ export function SingleSkuCalculator({
               </CardHeader>
               <CardContent className="space-y-3">
                 {isFob ? (
-                  <Row label="FOB unit cost" hint="Direct Import channels">
+                  <Row label="FOB unit cost" hint={caseHint ?? "Direct Import channels"}>
                     {costHidden ? (
                       <p className="text-sm text-gray-500 py-2">Hidden (uses the stored FOB cost)</p>
                     ) : (
@@ -763,7 +768,7 @@ export function SingleSkuCalculator({
                     )}
                   </Row>
                 ) : (
-                  <Row label="Unit cost">
+                  <Row label="Unit cost" hint={caseHint}>
                     {costHidden ? (
                       <p className="text-sm text-gray-500 py-2">Hidden (uses the stored cost)</p>
                     ) : (

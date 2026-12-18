@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { HAS_COST_WHERE } from "@/lib/db/case-costs";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { getAccessibleCustomerIds, getPermissions, productVisibilityWhere } from "@/lib/permissions";
@@ -39,7 +40,7 @@ export default async function DashboardPage() {
       orderBy: { updatedAt: "desc" },
     }),
     prisma.product.count({ where: baseProductWhere }),
-    prisma.product.count({ where: { ...baseProductWhere, costHistories: { some: {} } } }),
+    prisma.product.count({ where: { AND: [baseProductWhere, HAS_COST_WHERE] } }),
   ]);
 
   const totalCustomers = customers.length;
