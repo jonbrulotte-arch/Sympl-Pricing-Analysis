@@ -760,7 +760,7 @@ export function SingleSkuCalculator({
               </CardHeader>
               <CardContent className="space-y-3">
                 {isFob ? (
-                  <Row label="FOB unit cost" hint={caseHint ?? "Direct Import channels"}>
+                  <Row label="FOB unit cost" hint="Direct Import channels">
                     {costHidden ? (
                       <p className="text-sm text-gray-500 py-2">Hidden (uses the stored FOB cost)</p>
                     ) : (

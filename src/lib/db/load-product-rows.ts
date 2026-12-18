@@ -89,7 +89,7 @@ export async function loadProductRows(
       sku: p.sku,
       name: p.name ?? undefined,
       cost: caseCost ? caseCost.cost : (costBy.get(p.id) ?? null),
-      fobCost: caseCost ? caseCost.fobCost : (fobCostBy.get(p.id) ?? null),
+      fobCost: fobCostBy.get(p.id) ?? null,
       caseOf: caseCost ? { baseSku: caseCost.baseSku, qty: caseCost.qty } : null,
       brand: p.brand ?? undefined,
       asin: p.asin ?? undefined,

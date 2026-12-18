@@ -119,7 +119,7 @@ export default async function ProductDetailPage({
     }
   }
 
-  // Case SKU ("00062-CASE-10"): unit and FOB cost come from the base part × the quantity.
+  // Case SKU ("00062-CASE-10"): unit cost comes from the base part × the quantity.
   const caseCost = canViewCost ? (await loadCaseCosts([product.sku])).get(product.sku) ?? null : null;
 
   // FOB unit cost: what Direct Import (FOB/FCA) channels analyze instead of the unit cost.
@@ -295,9 +295,7 @@ export default async function ProductDetailPage({
                   baseProductId: caseCost.baseProductId,
                   qty: caseCost.qty,
                   baseCost: caseCost.baseCost,
-                  baseFobCost: caseCost.baseFobCost,
                   cost: caseCost.cost,
-                  fobCost: caseCost.fobCost,
                 }
               : null
           }

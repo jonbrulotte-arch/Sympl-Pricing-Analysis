@@ -16,15 +16,13 @@ interface Props {
   currentShipping: Record<string, number>;
   hideCost?: boolean;
   shippingTypes?: string[];
-  /** Case SKU ("<base>-CASE-<qty>"): unit and FOB cost are the base part's × qty, shown read-only. */
+  /** Case SKU ("<base>-CASE-<qty>"): unit cost is the base part's × qty, shown read-only. */
   caseCost?: {
     baseSku: string;
     baseProductId: string | null;
     qty: number;
     baseCost: number | null;
-    baseFobCost: number | null;
     cost: number | null;
-    fobCost: number | null;
   } | null;
 }
 
@@ -62,7 +60,7 @@ export function ProductEditor({ productId, currentCost, currentFobCost = null, c
       body.cost = costVal;
     }
     const fobVal = parseFloat(fobCost);
-    if (!caseCost && !hideCost && isFinite(fobVal) && fobVal > 0 && fobVal !== currentFobCost) {
+    if (!hideCost && isFinite(fobVal) && fobVal > 0 && fobVal !== currentFobCost) {
       body.fobCost = fobVal;
     }
 
@@ -118,16 +116,10 @@ export function ProductEditor({ productId, currentCost, currentFobCost = null, c
       <CardContent>
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
           {!hideCost && caseCost && (
-            <>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Unit Cost</label>
-                <p className="h-9 flex items-center px-3 rounded-md border border-gray-200 bg-gray-50 text-sm text-gray-900">{money(caseCost.cost)}</p>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">FOB Unit Cost</label>
-                <p className="h-9 flex items-center px-3 rounded-md border border-gray-200 bg-gray-50 text-sm text-gray-900">{money(caseCost.fobCost)}</p>
-              </div>
-            </>
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Unit Cost</label>
+              <p className="h-9 flex items-center px-3 rounded-md border border-gray-200 bg-gray-50 text-sm text-gray-900">{money(caseCost.cost)}</p>
+            </div>
           )}
           {!hideCost && !caseCost && (
           <div>
@@ -144,7 +136,7 @@ export function ProductEditor({ productId, currentCost, currentFobCost = null, c
             </div>
           </div>
           )}
-          {!hideCost && !caseCost && (
+          {!hideCost && (
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1" title="Used by Direct Import (FOB/FCA) channels instead of the unit cost">
               FOB Unit Cost
@@ -187,7 +179,7 @@ export function ProductEditor({ productId, currentCost, currentFobCost = null, c
               <span className="font-medium text-gray-700">{caseCost.baseSku}</span>
             )}
             &apos;s cost ({money(caseCost.baseCost)}) × {caseCost.qty}
-            {caseCost.baseFobCost != null && <>; FOB {money(caseCost.baseFobCost)} × {caseCost.qty}</>}.{" "}
+.{" "}
             {!caseCost.baseProductId
               ? `${caseCost.baseSku} isn't in the product database, so this SKU has no cost.`
               : caseCost.baseCost == null

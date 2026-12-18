@@ -1,7 +1,7 @@
 /**
  * Case SKUs: "<Part Number>-CASE-<Quantity>", e.g. "00062-CASE-10" is a case of 10 × part 00062.
- * A case SKU's unit cost (and FOB unit cost) is its base part's cost × the quantity; every other
- * value (name, prices, shipping, fees) comes from the case SKU's own product record.
+ * A case SKU's unit cost is its base part's unit cost × the quantity; every other value (name,
+ * prices, shipping, fees, FOB unit cost) comes from the case SKU's own product record.
  * The base part number may itself contain hyphens ("00028-S-CASE-6" → "00028-S" × 6).
  */
 const CASE_SKU_RE = /^(.+)-CASE-(\d+)$/i;

@@ -125,7 +125,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
           { p: "Shipping weight comes from imports and is shown for reference. Shipping cost is one blended cost per SKU, whatever the carrier." },
           { p: "If your role can update products, the **Cost & Shipping** card lets you enter a new unit cost or shipping cost. Each save adds a history record; nothing is overwritten." },
           { p: "The **FOB Unit Cost** field holds the separate cost that Direct Import (FOB/FCA) channels use. Its changes show in the **FOB Cost History** card." },
-          { note: "**Case SKUs** are named *Part Number*-CASE-*Quantity*, for example **00062-CASE-10** (a case of 10 × 00062). Their unit cost and FOB unit cost are always the base part's cost × the quantity, everywhere costs are used; change the cost on the base part. Everything else (name, prices, shipping, fees) comes from the case SKU's own record. Case SKUs aren't counted as missing cost; if the base part has no cost, the base part is." },
+          { note: "**Case SKUs** are named *Part Number*-CASE-*Quantity*, for example **00062-CASE-10** (a case of 10 × 00062). Their unit cost is always the base part's unit cost × the quantity, everywhere costs are used; change the cost on the base part. Everything else (name, prices, shipping, fees, FOB unit cost) comes from the case SKU's own record. Case SKUs aren't counted as missing cost; if the base part has no cost, the base part is." },
           { note: "A red banner marks discontinued SKUs, which are being sold through remaining stock and won't be reordered. Be careful raising prices on them.", tone: "warning" },
         ],
       },
