@@ -737,7 +737,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
   {
     slug: "administration",
     title: "Administration",
-    summary: "Users, roles and permissions, and platform settings.",
+    summary: "Users, roles and permissions, platform settings, and backups.",
     icon: "Shield",
     group: "Administration",
     requires: ["admin:users", "admin:roles", "admin:settings"],
@@ -789,6 +789,24 @@ export const HELP_ARTICLES: HelpArticle[] = [
               "**Purge Products Database** (Danger Zone): permanently removes all products and their history.",
             ],
           },
+        ],
+      },
+      {
+        id: "backup",
+        title: "Backup & Restore",
+        requires: ["admin:settings"],
+        blocks: [
+          { p: "[Backup & Restore](/admin/backup) saves a complete copy of the database: products and all their history, customers, channels, projects, royalty rules, users, roles, settings and the activity log." },
+          {
+            list: [
+              "**Create Backup** saves one now; add a note to say why. Backups are stored on the server, and **Download** saves a copy to keep somewhere else.",
+              "**Automatic backups** run every day or week at the hour you choose (server time) and keep the newest ones you ask for; older automatic backups are deleted. Manual and uploaded backups are never deleted automatically.",
+              "**Upload Backup File** adds a downloaded backup back to the list (it's checked first), for example to move data to another server.",
+              "**Restore** replaces everything in the database with the backup. You see what each table will hold before confirming, and must type RESTORE.",
+            ],
+          },
+          { note: "A restore first saves the current data as a **Before restore** backup, so it can be undone by restoring that one. It runs in one step: if anything goes wrong, nothing is changed. People who are signed in may need to reload; anyone whose account isn't in the backup is signed out.", tone: "warning" },
+          { p: "Backups include password hashes and encrypted Salsify API keys, so keep downloaded files secure. The API keys only work on a server with the same encryption key setting (INTEGRATION_SECRET_KEY); otherwise users re-enter them in My Profile." },
         ],
       },
     ],

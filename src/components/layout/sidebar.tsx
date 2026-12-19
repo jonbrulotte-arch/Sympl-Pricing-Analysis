@@ -25,6 +25,7 @@ import {
   Shield,
   Calculator,
   LifeBuoy,
+  DatabaseBackup,
 } from "lucide-react";
 import { cn, getInitials } from "@/lib/utils";
 import { useState } from "react";
@@ -45,6 +46,7 @@ const adminNavItems: { href: string; label: string; icon: React.ElementType; per
   { href: "/admin/users", label: "Users", icon: Users, permission: "admin:users" },
   { href: "/admin/roles", label: "Roles", icon: Shield, permission: "admin:roles" },
   { href: "/admin/settings", label: "Settings", icon: Settings, permission: "admin:settings" },
+  { href: "/admin/backup", label: "Backup & Restore", icon: DatabaseBackup, permission: "admin:settings" },
 ];
 
 interface SidebarProps {

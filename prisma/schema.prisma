@@ -421,6 +421,12 @@ model AppSettings {
   salsifySyncEnabled  Boolean  @default(false)
   // Products → Salsify Sync: IMPORT_FIELDS key → Salsify property ID (the global field mapping)
   salsifyFieldMapping Json?
+  // Backup & Restore: automatic backups (server local time)
+  backupAutoEnabled   Boolean   @default(false)
+  backupAutoFrequency String    @default("daily") // "daily" | "weekly"
+  backupAutoHour      Int       @default(2)       // 0-23
+  backupKeepAuto      Int       @default(14)      // automatic backups kept; older ones are deleted
+  backupLastAutoAt    DateTime?
   salsifyDebugEnabled Boolean  @default(false)
   // White-label branding; null name = default "Sympl PA"
   platformName        String?
