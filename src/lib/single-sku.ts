@@ -6,6 +6,7 @@ import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
 import { updateSalsifyProducts } from "@/lib/salsify/client";
 import { loadAnalysisInputs } from "@/lib/db/analysis-inputs";
 import { loadProductRows } from "@/lib/db/load-product-rows";
+import { applyPendingPublish } from "@/lib/db/pending-publish";
 import { computeChannelResults, toChannelConfig, type AnalysisContext, type ChannelWithDb } from "@/lib/pricing/compute-results";
 import { FIELDS_UI } from "@/lib/pricing/constants";
 import { brandKey } from "@/lib/pricing/helpers";
@@ -69,6 +70,11 @@ export async function loadSingleSkuSetup(
     });
     if (!visible) return { error: "Product not found", status: 404 };
     [row] = await loadProductRows([productId], [channel]);
+    // A commit waiting to be published is this channel's price, as in the analysis.
+    if (row) {
+      const timing = await prisma.salesChannel.findUnique({ where: { id: channel.id }, select: { priceRecordTiming: true } });
+      await applyPendingPublish(customerId, [{ id: channel.id, priceField: channel.priceField, priceRecordTiming: timing?.priceRecordTiming ?? "" }], [row]);
+    }
   }
 
   return {

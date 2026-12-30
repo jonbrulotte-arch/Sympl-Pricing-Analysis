@@ -53,15 +53,15 @@ export async function loadProductRows(
         AND "shippingType" = ANY(${Object.keys(SHIPPING_FIELD_MAP)}::text[])
       ORDER BY "productId", "shippingType", "recordedAt" DESC`,
     channelIds.length
-      ? prisma.$queryRaw<{ productId: string; channelId: string; price: Amount }[]>`
-          SELECT DISTINCT ON ("productId", "channelId") "productId", "channelId", "price"
+      ? prisma.$queryRaw<{ productId: string; channelId: string; price: Amount; recordedAt: Date }[]>`
+          SELECT DISTINCT ON ("productId", "channelId") "productId", "channelId", "price", "recordedAt"
           FROM "PriceHistory"
           WHERE "productId" = ANY(${productIds}::text[]) AND "channelId" = ANY(${channelIds}::text[])
           ORDER BY "productId", "channelId", "recordedAt" DESC`
       : Promise.resolve([]),
     priceFields.length
-      ? prisma.$queryRaw<{ productId: string; priceField: string; price: Amount }[]>`
-          SELECT DISTINCT ON ("productId", "priceField") "productId", "priceField", "price"
+      ? prisma.$queryRaw<{ productId: string; priceField: string; price: Amount; recordedAt: Date }[]>`
+          SELECT DISTINCT ON ("productId", "priceField") "productId", "priceField", "price", "recordedAt"
           FROM "ProductPrice"
           WHERE "productId" = ANY(${productIds}::text[]) AND "priceField" = ANY(${priceFields}::text[])
           ORDER BY "productId", "priceField", "recordedAt" DESC`
@@ -79,8 +79,8 @@ export async function loadProductRows(
     (values as Record<string, unknown>)[SHIPPING_FIELD_MAP[s.shippingType]] = Number(s.amount);
     shippingBy.set(s.productId, values);
   }
-  const channelPriceBy = new Map(channelPrices.map((p) => [`${p.productId}|${p.channelId}`, Number(p.price)]));
-  const fieldPriceBy = new Map(fieldPrices.map((p) => [`${p.productId}|${p.priceField}`, Number(p.price)]));
+  const channelPriceBy = new Map(channelPrices.map((p) => [`${p.productId}|${p.channelId}`, { price: Number(p.price), at: new Date(p.recordedAt) }]));
+  const fieldPriceBy = new Map(fieldPrices.map((p) => [`${p.productId}|${p.priceField}`, { price: Number(p.price), at: new Date(p.recordedAt) }]));
 
   return dbProducts.map((p) => {
     const caseCost = caseCosts.get(p.sku);
@@ -103,10 +103,15 @@ export async function loadProductRows(
 
     for (const ch of channels) {
       const hasField = !!ch.priceField && ch.priceField !== "__none__";
-      // A price recorded for this channel wins; otherwise fall back to the product's imported price field.
-      const price =
-        channelPriceBy.get(`${p.id}|${ch.id}`) ?? (hasField ? fieldPriceBy.get(`${p.id}|${ch.priceField}`) : undefined);
-      if (price == null) continue;
+      // The most recent price wins: one recorded for this channel (a commit, publish or customer import) or the
+      // product's imported price for the channel's price field (Products → Salsify Sync). A channel price used to
+      // always win, so an old one hid every newer Salsify price. Commits still waiting to be published are laid
+      // over these rows afterwards (applyPendingPublish), so a sync can't hide them.
+      const own = channelPriceBy.get(`${p.id}|${ch.id}`);
+      const field = hasField ? fieldPriceBy.get(`${p.id}|${ch.priceField}`) : undefined;
+      const latest = own && field ? (field.at > own.at ? field : own) : (own ?? field);
+      if (!latest) continue;
+      const price = latest.price;
       if (hasField) (row as Record<string, unknown>)[ch.priceField] = price;
       row.channelPrices![ch.id] = price;
     }

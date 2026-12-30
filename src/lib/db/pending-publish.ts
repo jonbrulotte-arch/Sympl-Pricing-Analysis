@@ -3,10 +3,11 @@ import type { ProductRow } from "@/lib/pricing/types";
 import { parseShippingChanges } from "@/lib/pricing/shipping";
 
 /**
- * Applies commits that are waiting on Publish to Salsify. On channels that record prices at publish, a committed
- * price (and deferred shipping) isn't in the history yet, so it's laid over the loaded rows here; otherwise the
- * analysis would show the old price after a refresh. Returns the SKUs with a pending commit on each channel, so
- * the analysis can show them as committed.
+ * Applies commits that are waiting on Publish to Salsify. A committed price is laid over the loaded rows on every
+ * channel: on channels that record prices at publish it isn't in the history yet, and on the others a Salsify sync
+ * after the commit (still carrying the old price) would otherwise be the newest price. Deferred shipping (record at
+ * publish) is laid over too. Returns the SKUs with a pending commit on each channel, so the analysis can show them
+ * as committed.
  */
 export async function applyPendingPublish(
   customerId: string,
@@ -27,12 +28,13 @@ export async function applyPendingPublish(
     (pending[s.channelId] ??= []).push(s.sku);
     const ch = channelById.get(s.channelId);
     const row = rowBySku.get(s.sku);
-    if (!ch || !row || ch.priceRecordTiming !== "at_publish") continue;
+    if (!ch || !row) continue;
     if (s.newPrice != null) {
       const price = Number(s.newPrice);
       row.channelPrices = { ...row.channelPrices, [ch.id]: price };
       if (ch.priceField && ch.priceField !== "__none__") (row as Record<string, unknown>)[ch.priceField] = price;
     }
+    if (ch.priceRecordTiming !== "at_publish") continue;
     const shipping = parseShippingChanges(s.shippingChanges);
     if (shipping) Object.assign(row, shipping);
   }
